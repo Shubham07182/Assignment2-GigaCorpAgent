@@ -1,0 +1,7 @@
+streamlit
+langchain-core
+langgraph
+langgraph-checkpoint-sqlite
+langchain-groq
+dateparser
+requests

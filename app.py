@@ -37,14 +37,6 @@ def get_app_graph():
     checkpointer = SqliteSaver(conn)
     return build_graph(llm, checkpointer)
 
-
-# --------------------------------------------------------------------------
-# Theme - "dispatch board" concept: ink background, amber for the Triage
-# Agent (the first responder / sorter), teal for the Booking Specialist
-# (the one who actually executes the booking). The color of a message
-# border is literal information - which agent handled that turn - not
-# decoration.
-# --------------------------------------------------------------------------
 st.markdown("""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap');

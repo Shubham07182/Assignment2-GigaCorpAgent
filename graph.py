@@ -12,9 +12,6 @@ import tools
 
 EMAIL_RE = re.compile(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+")
 
-# Common conversational date modifiers dateparser doesn't handle well on its
-# own (e.g. "next monday" alone returns None) — strip the modifier and let
-# PREFER_DATES_FROM='future' pick the correct upcoming occurrence instead.
 _WEEKDAY_MODIFIER_RE = re.compile(
     r"(?i)\b(next|this|coming)\s+(?=mon|tue|wed|thu|fri|sat|sun)"
 )
@@ -51,8 +48,6 @@ def _phrase_grounded(phrase: Optional[str], source_text: str) -> bool:
     if not phrase:
         return False
     src = source_text.lower()
-    # Whitespace-insensitive check first: catches cases like the model
-    # extracting "3pm" when the user actually typed "3 pm".
     squashed_phrase = re.sub(r"\s+", "", phrase.lower())
     squashed_src = re.sub(r"\s+", "", src)
     if squashed_phrase and squashed_phrase in squashed_src:
@@ -82,27 +77,32 @@ def build_graph(llm, checkpointer):
         booking_in_progress = state.get("booking_in_progress", False)
         latest = state["messages"][-1].content
 
-        if booking_in_progress and not any(word in latest.lower() for word in ["bye", "cancel", "exit", "stop"]):
-            # Already mid-booking — skip re-classification, hand straight to
-            # the Booking Specialist so short replies like "3pm" aren't
-            # misclassified as a new, unrelated "general" message.
-            return {}
+        
+        booking_context = ""
+        if booking_in_progress:
+            booking_context = (
+                "NOTE: The user is currently mid-booking. If they provide a piece of booking info "
+                "like a time ('3pm'), date ('tomorrow'), or email to answer a prompt, you MUST classify it as 'booking'.\n\n"
+            )
 
         classify_prompt = (
+            f"{booking_context}"
             "Classify the user's message as exactly one word: 'booking' or 'general'.\n\n"
             "'booking' = the user is actively trying to schedule, check, book, "
             "reschedule, or cancel a SPECIFIC appointment right now (e.g. gives or "
-            "asks to give a date/time/email, or clearly wants to start that process).\n"
-            "'general' = anything else, INCLUDING questions about scheduling policy "
+            "asks to give a date/time/email, or provides short details like '3pm' or 'tomorrow' to continue a booking).\n"
+            "'general' = anything else, INCLUDING greetings, small talk, 'hello again', or questions about scheduling policy "
             "that aren't themselves a booking attempt (e.g. asking whether "
-            "weekends/Sundays are available, what the hours are, how booking works, "
-            "greetings, or small talk).\n\n"
+            "weekends/Sundays are available, what the hours are).\n\n"
             "Examples:\n"
             "'I'd like to book an appointment' -> booking\n"
             "'book me in for tomorrow at 3pm' -> booking\n"
+            "'3pm' -> booking\n"
+            "'tomorrow' -> booking\n"
             "'do you book on Sundays too?' -> general\n"
             "'what are your hours?' -> general\n"
-            "'hello' -> general\n\n"
+            "'hello' -> general\n"
+            "'hello again' -> general\n\n"
             "Respond with only one word.\n\n"
             f"Message: {latest}"
         )
@@ -174,7 +174,7 @@ def build_graph(llm, checkpointer):
         if extracted["email"]:
             email_val = extracted["email"]
 
-        # Regex is a more reliable safety net for email than LLM extraction.
+        
         regex_email = extract_email(latest_human)
         if regex_email:
             email_val = regex_email
